@@ -1,0 +1,2087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Afrika Daily — Know Your Continent</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Space+Mono:wght@400;700&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+  :root {
+    --bg: #0f0e0a;
+    --surface: #1a1812;
+    --surface2: #242018;
+    --gold: #c9a84c;
+    --gold-light: #e8c97a;
+    --rust: #c0522a;
+    --green: #4a7c59;
+    --green-light: #6ab583;
+    --text: #f0ead8;
+    --text-muted: #8a7e6a;
+    --border: #2e2820;
+    --correct: #4a7c59;
+    --wrong: #8b2e2e;
+    --revealed: #3a3020;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Lato', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background-image: 
+      radial-gradient(ellipse at 20% 20%, rgba(201,168,76,0.04) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(192,82,42,0.04) 0%, transparent 50%);
+  }
+
+  header {
+    width: 100%;
+    max-width: 700px;
+    padding: 2rem 1.5rem 1rem;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.4rem;
+    font-weight: 900;
+    letter-spacing: -1px;
+    color: var(--gold);
+    line-height: 1;
+  }
+
+  .logo span { color: var(--text); }
+
+  .tagline {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-top: 0.4rem;
+  }
+
+  .date-badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    margin-top: 0.5rem;
+  }
+
+  main {
+    width: 100%;
+    max-width: 700px;
+    padding: 1.5rem;
+    flex: 1;
+  }
+
+  /* Progress bar */
+  .progress-bar {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 1.5rem;
+    align-items: center;
+  }
+
+  .progress-step {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    transition: background 0.4s;
+    position: relative;
+  }
+
+  .progress-step.done { background: var(--gold); }
+  .progress-step.active { background: var(--gold-light); }
+
+  .progress-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    margin-left: 6px;
+  }
+
+  /* Score display */
+  .score-display {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--gold);
+    text-align: right;
+    margin-bottom: 1rem;
+    letter-spacing: 1px;
+  }
+
+  /* Round card */
+  .round-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    animation: slideIn 0.4s ease;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .round-header {
+    background: var(--surface2);
+    padding: 1rem 1.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .round-number {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .round-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.1rem;
+    color: var(--gold-light);
+  }
+
+  .attempts-left {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+  }
+
+  .round-content {
+    padding: 1.5rem;
+  }
+
+  .round-question {
+    font-size: 1.05rem;
+    color: var(--text);
+    margin-bottom: 1.5rem;
+    line-height: 1.5;
+    font-weight: 300;
+  }
+
+  .round-question strong {
+    color: var(--gold-light);
+    font-weight: 700;
+  }
+
+  /* Map container */
+  .map-container {
+    background: #0a1510;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 340px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  #africa-svg {
+    width: 100%;
+    height: 340px;
+  }
+
+  #africa-svg path {
+    fill: #1a3025;
+    stroke: #2d4a38;
+    stroke-width: 0.5;
+    transition: fill 0.3s, filter 0.3s;
+  }
+
+  #africa-svg path.highlighted {
+    fill: var(--gold);
+    stroke: var(--gold-light);
+    stroke-width: 1;
+    filter: drop-shadow(0 0 10px rgba(201,168,76,0.6));
+  }
+
+  .map-loading {
+    color: var(--text-muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 2px;
+  }
+
+  /* Flag display */
+  .flag-container {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 1.5rem;
+  }
+
+  .flag-img {
+    width: 280px;
+    height: 185px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    object-fit: cover;
+    box-shadow: 0 6px 30px rgba(0,0,0,0.6);
+  }
+
+  /* Landmark image */
+  .landmark-container {
+    margin-bottom: 1.5rem;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    position: relative;
+    background: #0a1510;
+  }
+
+  .landmark-img {
+    width: 100%;
+    height: 240px;
+    object-fit: cover;
+    display: block;
+  }
+
+  .landmark-loading {
+    height: 240px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    color: var(--text-muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 2px;
+  }
+
+  .landmark-spinner {
+    width: 28px;
+    height: 28px;
+    border: 2px solid var(--border);
+    border-top-color: var(--gold);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .landmark-emoji-card {
+    height: 240px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    background: linear-gradient(135deg, #0a1a10, #1a2a18);
+  }
+
+  .landmark-big-emoji {
+    font-size: 4.5rem;
+    line-height: 1;
+  }
+
+  .landmark-fallback-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.2rem;
+    color: var(--gold-light);
+    text-align: center;
+    padding: 0 1rem;
+  }
+
+  .landmark-fallback-sub {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  .landmark-caption {
+    background: var(--surface2);
+    padding: 0.5rem 1rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* Answer buttons */
+  .options-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .flag-grid {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+  }
+
+  .flag-option-btn {
+    background: var(--surface2);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 0;
+    cursor: pointer;
+    transition: all 0.15s;
+    overflow: hidden;
+    aspect-ratio: 3/2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 90px;
+  }
+
+  .flag-emoji {
+    font-size: 4rem;
+    line-height: 1;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .flag-option-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 4px;
+    display: block;
+    pointer-events: none;
+  }
+
+  .flag-option-btn:hover:not(:disabled) {
+    border-color: var(--gold);
+    transform: scale(1.03);
+    box-shadow: 0 4px 16px rgba(201,168,76,0.3);
+  }
+
+  .flag-option-btn.correct {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(74,124,89,0.4);
+    cursor: default;
+  }
+
+  .flag-option-btn.wrong {
+    border-color: #5a2020;
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .flag-option-btn.revealed {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px rgba(201,168,76,0.4);
+    cursor: default;
+  }
+
+  .flag-option-btn:disabled { cursor: default; }
+
+  .option-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+    color: var(--text);
+    font-family: 'Lato', sans-serif;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: left;
+    line-height: 1.3;
+  }
+
+  .option-btn:hover:not(:disabled) {
+    background: #2e2820;
+    border-color: var(--gold);
+    color: var(--gold-light);
+  }
+
+  .option-btn.correct {
+    background: rgba(74,124,89,0.25);
+    border-color: var(--green);
+    color: var(--green-light);
+    cursor: default;
+  }
+
+  .option-btn.wrong {
+    background: rgba(139,46,46,0.2);
+    border-color: #5a2020;
+    color: #8a5a5a;
+    text-decoration: line-through;
+    cursor: default;
+  }
+
+  .option-btn.revealed {
+    background: rgba(201,168,76,0.15);
+    border-color: var(--gold);
+    color: var(--gold-light);
+    cursor: default;
+  }
+
+  .option-btn:disabled { cursor: default; }
+
+  /* Feedback message */
+  .feedback {
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 6px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 1px;
+    text-align: center;
+    animation: fadeIn 0.2s;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .feedback.correct-fb { background: rgba(74,124,89,0.2); color: var(--green-light); border: 1px solid var(--green); }
+  .feedback.wrong-fb { background: rgba(139,46,46,0.15); color: #c07070; border: 1px solid #5a2020; }
+  .feedback.reveal-fb { background: rgba(201,168,76,0.1); color: var(--gold); border: 1px solid var(--gold); }
+
+  /* Next button */
+  .next-btn {
+    flex: 1;
+    margin-top: 1rem;
+    padding: 1rem;
+    background: var(--gold);
+    color: var(--bg);
+    border: none;
+    border-radius: 8px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    font-weight: 700;
+    transition: background 0.15s;
+    display: none;
+  }
+
+  .next-btn:hover { background: var(--gold-light); }
+
+  .back-btn {
+    flex: 0 0 auto;
+    margin-top: 1rem;
+    padding: 1rem 1.2rem;
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: none;
+  }
+
+  .back-btn:hover { border-color: var(--text-muted); color: var(--text); }
+
+  .nav-btns {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  /* Country revealed banner */
+  .country-banner {
+    background: linear-gradient(135deg, rgba(201,168,76,0.15), rgba(192,82,42,0.1));
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    padding: 0.75rem 1.5rem;
+    margin-bottom: 1rem;
+    text-align: center;
+    display: none;
+  }
+
+  .country-banner .country-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.5rem;
+    color: var(--gold-light);
+  }
+
+  .country-banner .country-sub {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--text-muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-top: 0.2rem;
+  }
+
+  /* End screen */
+  .end-screen {
+    display: none;
+    text-align: center;
+    animation: slideIn 0.5s ease;
+  }
+
+  .end-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 2rem;
+    color: var(--gold);
+    margin-bottom: 0.5rem;
+  }
+
+  .end-country {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.2rem;
+    color: var(--text-muted);
+    margin-bottom: 1.5rem;
+  }
+
+  .end-score {
+    font-family: 'Space Mono', monospace;
+    font-size: 3rem;
+    color: var(--gold-light);
+    margin-bottom: 0.25rem;
+  }
+
+  .end-score-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    letter-spacing: 3px;
+    margin-bottom: 2rem;
+  }
+
+  .score-grid {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 6px;
+    justify-content: center;
+    margin-bottom: 2rem;
+  }
+
+  .score-dot {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .score-dot.s3 { background: rgba(74,124,89,0.6); color: var(--green-light); }
+  .score-dot.s2 { background: rgba(201,168,76,0.4); color: var(--gold-light); }
+  .score-dot.s1 { background: rgba(192,82,42,0.4); color: #e07050; }
+  .score-dot.s0 { background: rgba(139,46,46,0.3); color: #805050; }
+
+  .share-btn {
+    background: transparent;
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    padding: 0.8rem 2rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+
+  .share-btn:hover { background: var(--gold); color: var(--bg); }
+
+  .comeback {
+    margin-top: 1.5rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    letter-spacing: 2px;
+  }
+
+  .played-today {
+    text-align: center;
+    padding: 3rem 1rem;
+  }
+
+  .played-today h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.8rem;
+    color: var(--gold);
+    margin-bottom: 0.5rem;
+  }
+
+  .played-today p {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    letter-spacing: 2px;
+  }
+
+  /* Responsive */
+  @media (max-width: 480px) {
+    .options-grid { grid-template-columns: 1fr; }
+    .logo { font-size: 1.8rem; }
+    .score-grid { grid-template-columns: repeat(5, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Afrika<span>Daily</span></div>
+  <div class="tagline">Know Your Continent</div>
+  <div class="date-badge" id="date-badge"></div>
+</header>
+
+<main id="main-content">
+  <!-- Injected by JS -->
+</main>
+
+<script>
+// ============================================================
+// DATA — 54 African Countries
+// ============================================================
+const COUNTRIES = [
+  {
+    id: "DZ", name: "Algeria",
+    capital: "Algiers",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "Couscous",
+    musician: "Khaled",
+    landmark: { name: "Timgad Roman Ruins", img: "https://upload.wikimedia.org/wikipedia/commons/4/48/Timgad_from_above.jpg" },
+    independence: 1962,
+    leader: "Abdelmadjid Tebboune",
+    flag: "🇩🇿",
+    neighbors: ["MA","TN","LY","NE","ML","MR","EH"]
+  },
+  {
+    id: "AO", name: "Angola",
+    capital: "Luanda",
+    language: "Portuguese",
+    religion: "Christianity",
+    dish: "Muamba de Galinha",
+    musician: "Bonga",
+    landmark: { name: "Tundavala Fissure", img: "https://upload.wikimedia.org/wikipedia/commons/5/5b/Tundavala_Gap.jpg" },
+    independence: 1975,
+    leader: "João Lourenço",
+    flag: "🇦🇴",
+    neighbors: ["CG","CD","ZM","NA","ZW"]
+  },
+  {
+    id: "BJ", name: "Benin",
+    capital: "Porto-Novo",
+    language: "French",
+    religion: "Christianity",
+    dish: "Akassa",
+    musician: "Angélique Kidjo",
+    landmark: { name: "Royal Palaces of Abomey", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Palais_royal_abomey2.jpg/640px-Palais_royal_abomey2.jpg" },
+    independence: 1960,
+    leader: "Patrice Talon",
+    flag: "🇧🇯",
+    neighbors: ["NG","TG","BF","NE"]
+  },
+  {
+    id: "BW", name: "Botswana",
+    capital: "Gaborone",
+    language: "Setswana",
+    religion: "Christianity",
+    dish: "Seswaa",
+    musician: "Zeus",
+    landmark: { name: "Okavango Delta", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Okavango_Delta%2C_Botswana.jpg/640px-Okavango_Delta%2C_Botswana.jpg" },
+    independence: 1966,
+    leader: "Duma Boko",
+    flag: "🇧🇼",
+    neighbors: ["ZA","ZW","NA","ZM"]
+  },
+  {
+    id: "BF", name: "Burkina Faso",
+    capital: "Ouagadougou",
+    language: "French",
+    religion: "Islam",
+    dish: "Riz Gras",
+    musician: "Victor Démé",
+    landmark: { name: "Ruins of Loropéni", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Loropeni_ruins.jpg/640px-Loropeni_ruins.jpg" },
+    independence: 1960,
+    leader: "Ibrahim Traoré",
+    flag: "🇧🇫",
+    neighbors: ["ML","NE","BJ","TG","GH","CI"]
+  },
+  {
+    id: "BI", name: "Burundi",
+    capital: "Gitega",
+    language: "Kirundi",
+    religion: "Christianity",
+    dish: "Ugali",
+    musician: "Jean-Pierre Nimbona",
+    landmark: { name: "Lake Tanganyika", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Lake_Tanganyika_seen_from_the_air.jpg/640px-Lake_Tanganyika_seen_from_the_air.jpg" },
+    independence: 1962,
+    leader: "Évariste Ndayishimiye",
+    flag: "🇧🇮",
+    neighbors: ["RW","TZ","CD"]
+  },
+  {
+    id: "CV", name: "Cape Verde",
+    capital: "Praia",
+    language: "Portuguese",
+    religion: "Christianity",
+    dish: "Cachupa",
+    musician: "Cesária Évora",
+    landmark: { name: "Pico do Fogo Volcano", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/Pico_do_Fogo%2C_Cape_Verde.jpg/640px-Pico_do_Fogo%2C_Cape_Verde.jpg" },
+    independence: 1975,
+    leader: "José Maria Neves",
+    flag: "🇨🇻",
+    neighbors: ["SN","GM","GW"]
+  },
+  {
+    id: "CM", name: "Cameroon",
+    capital: "Yaoundé",
+    language: "French",
+    religion: "Christianity",
+    dish: "Ndolé",
+    musician: "Manu Dibango",
+    landmark: { name: "Mount Cameroon", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/84/Mount_Cameroon.jpg/640px-Mount_Cameroon.jpg" },
+    independence: 1960,
+    leader: "Paul Biya",
+    flag: "🇨🇲",
+    neighbors: ["NG","TD","CF","CG","GA","GQ"]
+  },
+  {
+    id: "CF", name: "Central African Republic",
+    capital: "Bangui",
+    language: "Sango",
+    religion: "Christianity",
+    dish: "Gozo",
+    musician: "Mara NT",
+    landmark: { name: "Dzanga-Sangha Forest Reserve", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e2/Dzanga_Bai.jpg/640px-Dzanga_Bai.jpg" },
+    independence: 1960,
+    leader: "Faustin-Archange Touadéra",
+    flag: "🇨🇫",
+    neighbors: ["TD","SD","CD","CG","CM"]
+  },
+  {
+    id: "TD", name: "Chad",
+    capital: "N'Djamena",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "La Bouillie",
+    musician: "Mounira Mitchala",
+    landmark: { name: "Ennedi Massif", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Ennedi_Plateau_Chad.jpg/640px-Ennedi_Plateau_Chad.jpg" },
+    independence: 1960,
+    leader: "Mahamat Idriss Déby",
+    flag: "🇹🇩",
+    neighbors: ["LY","SD","CF","CM","NG","NE"]
+  },
+  {
+    id: "KM", name: "Comoros",
+    capital: "Moroni",
+    language: "Comorian",
+    religion: "Islam",
+    dish: "Langouste à la Vanille",
+    musician: "Maore",
+    landmark: { name: "Mount Karthala Volcano", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Karthala_volcano.jpg/640px-Karthala_volcano.jpg" },
+    independence: 1975,
+    leader: "Azali Assoumani",
+    flag: "🇰🇲",
+    neighbors: ["MZ","MG","TZ"]
+  },
+  {
+    id: "CG", name: "Republic of the Congo",
+    capital: "Brazzaville",
+    language: "French",
+    religion: "Christianity",
+    dish: "Saka-Saka",
+    musician: "Papa Wemba",
+    landmark: { name: "Congo River", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Congo_river_brazzaville.jpg/640px-Congo_river_brazzaville.jpg" },
+    independence: 1960,
+    leader: "Denis Sassou Nguesso",
+    flag: "🇨🇬",
+    neighbors: ["GA","CM","CF","CD","AO"]
+  },
+  {
+    id: "CD", name: "DR Congo",
+    capital: "Kinshasa",
+    language: "French",
+    religion: "Christianity",
+    dish: "Poulet à la Moambé",
+    musician: "Fally Ipupa",
+    landmark: { name: "Virunga National Park", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Nyiragongo_and_Nyamuragira.jpg/640px-Nyiragongo_and_Nyamuragira.jpg" },
+    independence: 1960,
+    leader: "Félix Tshisekedi",
+    flag: "🇨🇩",
+    neighbors: ["CG","CF","SD","UG","RW","BI","TZ","ZM","AO"]
+  },
+  {
+    id: "CI", name: "Ivory Coast",
+    capital: "Yamoussoukro",
+    language: "French",
+    religion: "Islam",
+    dish: "Kedjenou",
+    musician: "Alpha Blondy",
+    landmark: { name: "Basilica of Our Lady of Peace", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/Basilique_Notre-Dame_de_la_Paix_de_Yamoussoukro.jpg/640px-Basilique_Notre-Dame_de_la_Paix_de_Yamoussoukro.jpg" },
+    independence: 1960,
+    leader: "Alassane Ouattara",
+    flag: "🇨🇮",
+    neighbors: ["GH","BF","ML","GN","LR"]
+  },
+  {
+    id: "DJ", name: "Djibouti",
+    capital: "Djibouti City",
+    language: "Somali",
+    religion: "Islam",
+    dish: "Skoudehkaris",
+    musician: "Abdi Sinimo",
+    landmark: { name: "Lake Assal", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/7/72/Lake_Assal%2C_Djibouti.jpg/640px-Lake_Assal%2C_Djibouti.jpg" },
+    independence: 1977,
+    leader: "Ismail Omar Guelleh",
+    flag: "🇩🇯",
+    neighbors: ["ET","ER","SO"]
+  },
+  {
+    id: "EG", name: "Egypt",
+    capital: "Cairo",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "Koshari",
+    musician: "Umm Kulthum",
+    landmark: { name: "Great Pyramids of Giza", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/Kheops-Pyramid.jpg/640px-Kheops-Pyramid.jpg" },
+    independence: 1922,
+    leader: "Abdel Fattah el-Sisi",
+    flag: "🇪🇬",
+    neighbors: ["LY","SD","IL","PS"]
+  },
+  {
+    id: "GQ", name: "Equatorial Guinea",
+    capital: "Malabo",
+    language: "Spanish",
+    religion: "Christianity",
+    dish: "Succotash",
+    musician: "Hijas del Sol",
+    landmark: { name: "Pico Basile Volcano", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/Pico_Basile.jpg/640px-Pico_Basile.jpg" },
+    independence: 1968,
+    leader: "Teodoro Obiang Nguema Mbasogo",
+    flag: "🇬🇶",
+    neighbors: ["CM","GA"]
+  },
+  {
+    id: "ER", name: "Eritrea",
+    capital: "Asmara",
+    language: "Tigrinya",
+    religion: "Christianity",
+    dish: "Injera with Tsebhi",
+    musician: "Helen Meles",
+    landmark: { name: "Asmara Cathedral", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/Asmara_Cathedral.jpg/640px-Asmara_Cathedral.jpg" },
+    independence: 1993,
+    leader: "Isaias Afwerki",
+    flag: "🇪🇷",
+    neighbors: ["ET","DJ","SD"]
+  },
+  {
+    id: "SZ", name: "Eswatini",
+    capital: "Mbabane",
+    language: "Swati",
+    religion: "Christianity",
+    dish: "Sishwala",
+    musician: "Bholoja",
+    landmark: { name: "Sibebe Rock", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Sibebe_Rock.jpg/640px-Sibebe_Rock.jpg" },
+    independence: 1968,
+    leader: "King Mswati III",
+    flag: "🇸🇿",
+    neighbors: ["ZA","MZ"]
+  },
+  {
+    id: "ET", name: "Ethiopia",
+    capital: "Addis Ababa",
+    language: "Amharic",
+    religion: "Christianity",
+    dish: "Injera",
+    musician: "Teddy Afro",
+    landmark: { name: "Lalibela Rock Churches", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Bet_Giyorgis%2C_Lalibela.jpg/640px-Bet_Giyorgis%2C_Lalibela.jpg" },
+    independence: 1941,
+    leader: "Abiy Ahmed",
+    flag: "🇪🇹",
+    neighbors: ["ER","DJ","SO","KE","SS","SD"]
+  },
+  {
+    id: "GA", name: "Gabon",
+    capital: "Libreville",
+    language: "French",
+    religion: "Christianity",
+    dish: "Nyembwe Chicken",
+    musician: "Oliver N'Goma",
+    landmark: { name: "Lopé National Park", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9d/Lope_national_park.jpg/640px-Lope_national_park.jpg" },
+    independence: 1960,
+    leader: "Brice Clotaire Oligui Nguema",
+    flag: "🇬🇦",
+    neighbors: ["CM","CG","GQ"]
+  },
+  {
+    id: "GM", name: "Gambia",
+    capital: "Banjul",
+    language: "English",
+    religion: "Islam",
+    dish: "Benachin",
+    musician: "Jaliba Kuyateh",
+    landmark: { name: "Kunta Kinteh Island", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/38/James_Island_fort.jpg/640px-James_Island_fort.jpg" },
+    independence: 1965,
+    leader: "Adama Barrow",
+    flag: "🇬🇲",
+    neighbors: ["SN"]
+  },
+  {
+    id: "GH", name: "Ghana",
+    capital: "Accra",
+    language: "English",
+    religion: "Christianity",
+    dish: "Jollof Rice",
+    musician: "Sarkodie",
+    landmark: { name: "Cape Coast Castle", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d4/Cape_Coast_Castle.jpg/640px-Cape_Coast_Castle.jpg" },
+    independence: 1957,
+    leader: "John Mahama",
+    flag: "🇬🇭",
+    neighbors: ["CI","BF","TG"]
+  },
+  {
+    id: "GN", name: "Guinea",
+    capital: "Conakry",
+    language: "French",
+    religion: "Islam",
+    dish: "Poulet Yassa",
+    musician: "Mory Kanté",
+    landmark: { name: "Mount Nimba", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/25/Mount_Nimba_Strict_Nature_Reserve.jpg/640px-Mount_Nimba_Strict_Nature_Reserve.jpg" },
+    independence: 1958,
+    leader: "Mamadi Doumbouya",
+    flag: "🇬🇳",
+    neighbors: ["SN","ML","CI","LR","SL","GW"]
+  },
+  {
+    id: "GW", name: "Guinea-Bissau",
+    capital: "Bissau",
+    language: "Portuguese",
+    religion: "Islam",
+    dish: "Caldo de Mancarra",
+    musician: "Super Mama Djombo",
+    landmark: { name: "Bijagós Archipelago", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b7/Bijagos_Archipelago_Guinea_Bissau.jpg/640px-Bijagos_Archipelago_Guinea_Bissau.jpg" },
+    independence: 1974,
+    leader: "Umaro Sissoco Embaló",
+    flag: "🇬🇼",
+    neighbors: ["SN","GN"]
+  },
+  {
+    id: "KE", name: "Kenya",
+    capital: "Nairobi",
+    language: "Swahili",
+    religion: "Christianity",
+    dish: "Ugali with Nyama Choma",
+    musician: "Sauti Sol",
+    landmark: { name: "Maasai Mara National Reserve", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/Wildebeest_Masai_Mara.jpg/640px-Wildebeest_Masai_Mara.jpg" },
+    independence: 1963,
+    leader: "William Ruto",
+    flag: "🇰🇪",
+    neighbors: ["ET","SO","TZ","UG","SS"]
+  },
+  {
+    id: "LS", name: "Lesotho",
+    capital: "Maseru",
+    language: "Sesotho",
+    religion: "Christianity",
+    dish: "Pap and Morogo",
+    musician: "Tsepo Tshola",
+    landmark: { name: "Sani Pass", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/27/Sani_Pass_from_below.jpg/640px-Sani_Pass_from_below.jpg" },
+    independence: 1966,
+    leader: "Sam Matekane",
+    flag: "🇱🇸",
+    neighbors: ["ZA"]
+  },
+  {
+    id: "LR", name: "Liberia",
+    capital: "Monrovia",
+    language: "English",
+    religion: "Christianity",
+    dish: "Jollof Rice",
+    musician: "Shadow",
+    landmark: { name: "Providence Island", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/Providence_Island_Monrovia.jpg/640px-Providence_Island_Monrovia.jpg" },
+    independence: 1847,
+    leader: "Joseph Boakai",
+    flag: "🇱🇷",
+    neighbors: ["SL","GN","CI"]
+  },
+  {
+    id: "LY", name: "Libya",
+    capital: "Tripoli",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "Bazin",
+    musician: "Mohammed Hassan",
+    landmark: { name: "Leptis Magna", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/Leptis_Magna_theatre.jpg/640px-Leptis_Magna_theatre.jpg" },
+    independence: 1951,
+    leader: "Abdul Hamid Dbeibeh",
+    flag: "🇱🇾",
+    neighbors: ["TN","DZ","NE","TD","SD","EG"]
+  },
+  {
+    id: "MG", name: "Madagascar",
+    capital: "Antananarivo",
+    language: "Malagasy",
+    religion: "Christianity",
+    dish: "Romazava",
+    musician: "D'Gary",
+    landmark: { name: "Avenue of the Baobabs", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f3/Avenue_of_the_Baobabs_near_Morondava%2C_Madagascar.jpg/640px-Avenue_of_the_Baobabs_near_Morondava%2C_Madagascar.jpg" },
+    independence: 1960,
+    leader: "Andry Rajoelina",
+    flag: "🇲🇬",
+    neighbors: ["MZ","KM","TZ"]
+  },
+  {
+    id: "MW", name: "Malawi",
+    capital: "Lilongwe",
+    language: "Chichewa",
+    religion: "Christianity",
+    dish: "Nsima",
+    musician: "Lucius Banda",
+    landmark: { name: "Lake Malawi", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8a/Lake_Malawi.jpg/640px-Lake_Malawi.jpg" },
+    independence: 1964,
+    leader: "Lazarus Chakwera",
+    flag: "🇲🇼",
+    neighbors: ["TZ","ZM","MZ"]
+  },
+  {
+    id: "ML", name: "Mali",
+    capital: "Bamako",
+    language: "French",
+    religion: "Islam",
+    dish: "Tiga Dégué",
+    musician: "Ali Farka Touré",
+    landmark: { name: "Djenné Great Mosque", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d8/Djenne_great_mud_mosque.jpg/640px-Djenne_great_mud_mosque.jpg" },
+    independence: 1960,
+    leader: "Assimi Goïta",
+    flag: "🇲🇱",
+    neighbors: ["DZ","NE","BF","CI","GN","SN","MR"]
+  },
+  {
+    id: "MR", name: "Mauritania",
+    capital: "Nouakchott",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "Thiéboudienne",
+    musician: "Dimi Mint Abba",
+    landmark: { name: "Ancient Ksour of Ouadane", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Ouadane.jpg/640px-Ouadane.jpg" },
+    independence: 1960,
+    leader: "Mohamed Ould Ghazouani",
+    flag: "🇲🇷",
+    neighbors: ["MA","DZ","ML","SN","EH"]
+  },
+  {
+    id: "MU", name: "Mauritius",
+    capital: "Port Louis",
+    language: "English",
+    religion: "Hinduism",
+    dish: "Dholl Puri",
+    musician: "Kaya",
+    landmark: { name: "Black River Gorges National Park", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/Black_River_Gorges_National_Park_Mauritius.jpg/640px-Black_River_Gorges_National_Park_Mauritius.jpg" },
+    independence: 1968,
+    leader: "Navinchandra Ramgoolam",
+    flag: "🇲🇺",
+    neighbors: ["MG","MZ","TZ"]
+  },
+  {
+    id: "MA", name: "Morocco",
+    capital: "Rabat",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "Tagine",
+    musician: "Gnawa Diffusion",
+    landmark: { name: "Medina of Fez", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Fes_medina.jpg/640px-Fes_medina.jpg" },
+    independence: 1956,
+    leader: "King Mohammed VI",
+    flag: "🇲🇦",
+    neighbors: ["DZ","EH","ES","PT"]
+  },
+  {
+    id: "MZ", name: "Mozambique",
+    capital: "Maputo",
+    language: "Portuguese",
+    religion: "Christianity",
+    dish: "Peri-Peri Chicken",
+    musician: "Eyuphuro",
+    landmark: { name: "Gorongosa National Park", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e4/Gorongosa_National_Park_aerial.jpg/640px-Gorongosa_National_Park_aerial.jpg" },
+    independence: 1975,
+    leader: "Daniel Chapo",
+    flag: "🇲🇿",
+    neighbors: ["TZ","MW","ZM","ZW","SZ","ZA"]
+  },
+  {
+    id: "NA", name: "Namibia",
+    capital: "Windhoek",
+    language: "English",
+    religion: "Christianity",
+    dish: "Potjiekos",
+    musician: "Ras Sheehama",
+    landmark: { name: "Namib Desert Dunes", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2a/Sossusvlei_Dunes.jpg/640px-Sossusvlei_Dunes.jpg" },
+    independence: 1990,
+    leader: "Netumbo Nandi-Ndaitwah",
+    flag: "🇳🇦",
+    neighbors: ["AO","ZM","BW","ZA"]
+  },
+  {
+    id: "NE", name: "Niger",
+    capital: "Niamey",
+    language: "French",
+    religion: "Islam",
+    dish: "Dambou",
+    musician: "Mamar Kassey",
+    landmark: { name: "W National Park", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/W_du_Niger_-_Hippos.jpg/640px-W_du_Niger_-_Hippos.jpg" },
+    independence: 1960,
+    leader: "Abdourahamane Tchiani",
+    flag: "🇳🇪",
+    neighbors: ["DZ","LY","TD","NG","BJ","BF","ML"]
+  },
+  {
+    id: "NG", name: "Nigeria",
+    capital: "Abuja",
+    language: "English",
+    religion: "Islam",
+    dish: "Jollof Rice",
+    musician: "Burna Boy",
+    landmark: { name: "Zuma Rock", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/81/Zuma_Rock_Nigeria.jpg/640px-Zuma_Rock_Nigeria.jpg" },
+    independence: 1960,
+    leader: "Bola Tinubu",
+    flag: "🇳🇬",
+    neighbors: ["BJ","NE","TD","CM"]
+  },
+  {
+    id: "RW", name: "Rwanda",
+    capital: "Kigali",
+    language: "Kinyarwanda",
+    religion: "Christianity",
+    dish: "Isombe",
+    musician: "Knowless Butera",
+    landmark: { name: "Volcanoes National Park", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/57/Mountain_gorillas_in_Rwanda.jpg/640px-Mountain_gorillas_in_Rwanda.jpg" },
+    independence: 1962,
+    leader: "Paul Kagame",
+    flag: "🇷🇼",
+    neighbors: ["UG","TZ","BI","CD"]
+  },
+  {
+    id: "ST", name: "São Tomé and Príncipe",
+    capital: "São Tomé",
+    language: "Portuguese",
+    religion: "Christianity",
+    dish: "Calulu",
+    musician: "Gilberto Gil Umbelina",
+    landmark: { name: "São Tomé Coastline", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d2/Sao_tome_beach.jpg/640px-Sao_tome_beach.jpg" },
+    independence: 1975,
+    leader: "Carlos Vila Nova",
+    flag: "🇸🇹",
+    neighbors: ["GA","CM","GQ","CG"]
+  },
+  {
+    id: "SN", name: "Senegal",
+    capital: "Dakar",
+    language: "French",
+    religion: "Islam",
+    dish: "Thiéboudienne",
+    musician: "Youssou N'Dour",
+    landmark: { name: "African Renaissance Monument", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Monument_de_la_Renaissance_africaine.jpg/640px-Monument_de_la_Renaissance_africaine.jpg" },
+    independence: 1960,
+    leader: "Bassirou Diomaye Faye",
+    flag: "🇸🇳",
+    neighbors: ["MR","ML","GN","GW","GM"]
+  },
+  {
+    id: "SC", name: "Seychelles",
+    capital: "Victoria",
+    language: "Seychellois Creole",
+    religion: "Christianity",
+    dish: "Grilled Fish with Coconut Curry",
+    musician: "Patrick Victor",
+    landmark: { name: "Vallée de Mai Nature Reserve", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9b/Coco_de_mer_%28Lodoicea_maldivica%29.jpg/640px-Coco_de_mer_%28Lodoicea_maldivica%29.jpg" },
+    independence: 1976,
+    leader: "Wavel Ramkalawan",
+    flag: "🇸🇨",
+    neighbors: ["MG","MU","KM"]
+  },
+  {
+    id: "SL", name: "Sierra Leone",
+    capital: "Freetown",
+    language: "English",
+    religion: "Islam",
+    dish: "Cassava Leaf Stew",
+    musician: "Emmerson",
+    landmark: { name: "Freetown Cotton Tree", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Cotton_Tree_Freetown.jpg/640px-Cotton_Tree_Freetown.jpg" },
+    independence: 1961,
+    leader: "Julius Maada Bio",
+    flag: "🇸🇱",
+    neighbors: ["GN","LR"]
+  },
+  {
+    id: "SO", name: "Somalia",
+    capital: "Mogadishu",
+    language: "Somali",
+    religion: "Islam",
+    dish: "Bariis Iskukaris",
+    musician: "Waayaha Cusub",
+    landmark: { name: "Laas Geel Cave Paintings", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/51/Laas_Geel_cave_paintings.jpg/640px-Laas_Geel_cave_paintings.jpg" },
+    independence: 1960,
+    leader: "Hassan Sheikh Mohamud",
+    flag: "🇸🇴",
+    neighbors: ["ET","DJ","KE"]
+  },
+  {
+    id: "ZA", name: "South Africa",
+    capital: "Pretoria",
+    language: "Zulu",
+    religion: "Christianity",
+    dish: "Braai",
+    musician: "Miriam Makeba",
+    landmark: { name: "Table Mountain", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1c/Table_Mountain_DanieVDM.jpg/640px-Table_Mountain_DanieVDM.jpg" },
+    independence: 1910,
+    leader: "Cyril Ramaphosa",
+    flag: "🇿🇦",
+    neighbors: ["NA","BW","ZW","MZ","SZ","LS"]
+  },
+  {
+    id: "SS", name: "South Sudan",
+    capital: "Juba",
+    language: "English",
+    religion: "Christianity",
+    dish: "Ful Medames",
+    musician: "Emmanuel Jal",
+    landmark: { name: "White Nile, South Sudan", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/White_Nile_South_Sudan.jpg/640px-White_Nile_South_Sudan.jpg" },
+    independence: 2011,
+    leader: "Salva Kiir Mayardit",
+    flag: "🇸🇸",
+    neighbors: ["SD","ET","KE","UG","CD","CF"]
+  },
+  {
+    id: "SD", name: "Sudan",
+    capital: "Khartoum",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "Ful Medames",
+    musician: "Abdel Aziz El Mubarak",
+    landmark: { name: "Meroe Pyramids", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/84/Meroe_Pyramids_23ugc.jpg/640px-Meroe_Pyramids_23ugc.jpg" },
+    independence: 1956,
+    leader: "Abdel Fattah al-Burhan",
+    flag: "🇸🇩",
+    neighbors: ["EG","LY","TD","CF","SS","ET","ER"]
+  },
+  {
+    id: "TZ", name: "Tanzania",
+    capital: "Dodoma",
+    language: "Swahili",
+    religion: "Christianity",
+    dish: "Ugali na Samaki",
+    musician: "Diamond Platnumz",
+    landmark: { name: "Mount Kilimanjaro", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b7/Mount_Kilimanjaro_from_Kenya_1.jpg/640px-Mount_Kilimanjaro_from_Kenya_1.jpg" },
+    independence: 1961,
+    leader: "Samia Suluhu Hassan",
+    flag: "🇹🇿",
+    neighbors: ["KE","UG","RW","BI","CD","ZM","MW","MZ"]
+  },
+  {
+    id: "TG", name: "Togo",
+    capital: "Lomé",
+    language: "French",
+    religion: "Christianity",
+    dish: "Fufu with Peanut Soup",
+    musician: "King Mensah",
+    landmark: { name: "Koutammakou Landscape", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/Koutammakou_Togo.jpg/640px-Koutammakou_Togo.jpg" },
+    independence: 1960,
+    leader: "Faure Gnassingbé",
+    flag: "🇹🇬",
+    neighbors: ["GH","BF","BJ"]
+  },
+  {
+    id: "TN", name: "Tunisia",
+    capital: "Tunis",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "Couscous",
+    musician: "Saber Rebaï",
+    landmark: { name: "Amphitheatre of El Jem", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9f/El_Jem_Colosseum.jpg/640px-El_Jem_Colosseum.jpg" },
+    independence: 1956,
+    leader: "Kais Saied",
+    flag: "🇹🇳",
+    neighbors: ["DZ","LY"]
+  },
+  {
+    id: "UG", name: "Uganda",
+    capital: "Kampala",
+    language: "English",
+    religion: "Christianity",
+    dish: "Matoke",
+    musician: "Bobi Wine",
+    landmark: { name: "Bwindi Impenetrable Forest", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0b/Bwindi_Impenetrable_Forest.jpg/640px-Bwindi_Impenetrable_Forest.jpg" },
+    independence: 1962,
+    leader: "Yoweri Museveni",
+    flag: "🇺🇬",
+    neighbors: ["SS","KE","TZ","RW","CD"]
+  },
+  {
+    id: "ZM", name: "Zambia",
+    capital: "Lusaka",
+    language: "English",
+    religion: "Christianity",
+    dish: "Nshima",
+    musician: "Mampi",
+    landmark: { name: "Victoria Falls", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/Victoriafalls_zambia.jpg/640px-Victoriafalls_zambia.jpg" },
+    independence: 1964,
+    leader: "Hakainde Hichilema",
+    flag: "🇿🇲",
+    neighbors: ["CD","TZ","MW","MZ","ZW","BW","NA","AO"]
+  },
+  {
+    id: "ZW", name: "Zimbabwe",
+    capital: "Harare",
+    language: "Shona",
+    religion: "Christianity",
+    dish: "Sadza",
+    musician: "Thomas Mapfumo",
+    landmark: { name: "Great Zimbabwe Ruins", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/Great_Zimbabwe_01.jpg/640px-Great_Zimbabwe_01.jpg" },
+    independence: 1980,
+    leader: "Emmerson Mnangagwa",
+    flag: "🇿🇼",
+    neighbors: ["ZM","MZ","BW","ZA"]
+  },
+  {
+    id: "EH", name: "Western Sahara",
+    capital: "El Aaiún",
+    language: "Arabic",
+    religion: "Islam",
+    dish: "Mechoui",
+    musician: "Mariem Hassan",
+    landmark: { name: "Saharan Dunes of Dakhla", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1c/Dakhla_lagoon.jpg/640px-Dakhla_lagoon.jpg" },
+    independence: 1976,
+    leader: "Brahim Ghali",
+    flag: "🇪🇭",
+    neighbors: ["MA","DZ","MR"]
+  }
+];
+
+// ============================================================
+// ROUND DEFINITIONS
+// ============================================================
+const ROUNDS = [
+  {
+    id: "shape",
+    title: "The Shape",
+    emoji: "🗺️",
+    question: (c) => `Which African country does this shape belong to?`,
+    render: (c, el) => renderMap(c, el),
+    answer: (c) => c.name,
+    getOptions: (c, all) => getShapeOptions(c, all)
+  },
+  {
+    id: "flag",
+    title: "The Flag",
+    emoji: "🚩",
+    question: (c) => `What is the flag of <strong>${c.name}</strong>?`,
+    render: (c, el) => {},
+    answer: (c) => c.name,
+    getOptions: (c, all) => getFlagOptions(c, all)
+  },
+  {
+    id: "capital",
+    title: "The Capital",
+    emoji: "🏙️",
+    question: (c) => `What is the capital city of <strong>${c.name}</strong>?`,
+    render: () => {},
+    answer: (c) => c.capital,
+    getOptions: (c, all) => getRandomOptions(c, all, 'capital')
+  },
+  {
+    id: "language",
+    title: "Most Spoken Language",
+    emoji: "🗣️",
+    question: (c) => `What is the most spoken language in <strong>${c.name}</strong>?`,
+    render: () => {},
+    answer: (c) => c.language,
+    getOptions: (c, all) => getRandomOptions(c, all, 'language')
+  },
+  {
+    id: "religion",
+    title: "Majority Religion",
+    emoji: "✝️",
+    question: (c) => `What is the majority religion in <strong>${c.name}</strong>?`,
+    render: () => {},
+    answer: (c) => c.religion,
+    getOptions: (c, all) => getRandomOptions(c, all, 'religion')
+  },
+  {
+    id: "dish",
+    title: "National Dish",
+    emoji: "🍽️",
+    question: (c) => `What is a famous national dish of <strong>${c.name}</strong>?`,
+    render: () => {},
+    answer: (c) => c.dish,
+    getOptions: (c, all) => getRandomOptions(c, all, 'dish')
+  },
+  {
+    id: "musician",
+    title: "Famous Musician",
+    emoji: "🎵",
+    question: (c) => `Which musician is famously from <strong>${c.name}</strong>?`,
+    render: () => {},
+    answer: (c) => c.musician,
+    getOptions: (c, all) => getRandomOptions(c, all, 'musician')
+  },
+  {
+    id: "landmark",
+    title: "Famous Landmark",
+    emoji: "🏛️",
+    question: (c) => `This is a famous landmark in <strong>${c.name}</strong>. What is it called?`,
+    render: (c, el) => renderLandmark(c, el),
+    answer: (c) => c.landmark.name,
+    getOptions: (c, all) => getRandomOptions(c, all, 'landmark', 'name')
+  },
+  {
+    id: "independence",
+    title: "Independence Year",
+    emoji: "📅",
+    question: (c) => `In what year did <strong>${c.name}</strong> gain independence?`,
+    render: () => {},
+    answer: (c) => String(c.independence),
+    getOptions: (c, all) => getYearOptions(c, all)
+  },
+  {
+    id: "leader",
+    title: "Current Leader",
+    emoji: "👑",
+    question: (c) => `Who is the current head of state of <strong>${c.name}</strong>?`,
+    render: () => {},
+    answer: (c) => c.leader,
+    getOptions: (c, all) => getRandomOptions(c, all, 'leader')
+  }
+];
+
+// ============================================================
+// OPTION GENERATORS
+// ============================================================
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function seededRandom(seed) {
+  let s = seed;
+  return function() {
+    s = (s * 1664525 + 1013904223) & 0xffffffff;
+    return (s >>> 0) / 0xffffffff;
+  };
+}
+
+function seededShuffle(arr, rng) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function getShapeOptions(country, all) {
+  const neighbors = country.neighbors || [];
+  let pool = all.filter(c => c.id !== country.id && neighbors.includes(c.id));
+  const rest = all.filter(c => c.id !== country.id && !neighbors.includes(c.id));
+  pool = shuffle(pool);
+  const restS = shuffle(rest);
+  const combined = [...pool, ...restS].slice(0, 5);
+  return shuffle([country.name, ...combined.map(c => c.name)]);
+}
+
+function getFlagOptions(country, all) {
+  const neighbors = country.neighbors || [];
+  let pool = all.filter(c => c.id !== country.id && neighbors.includes(c.id));
+  const rest = all.filter(c => c.id !== country.id && !neighbors.includes(c.id));
+  pool = shuffle(pool);
+  const restS = shuffle(rest);
+  const combined = [...pool, ...restS].slice(0, 5);
+  return shuffle([
+    { label: country.name, flag: country.flag },
+    ...combined.map(c => ({ label: c.name, flag: c.flag }))
+  ]);
+}
+
+function getRandomOptions(country, all, field, subfield) {
+  const correct = subfield ? country[field][subfield] : country[field];
+  const others = all
+    .filter(c => c.id !== country.id)
+    .map(c => subfield ? c[field][subfield] : c[field])
+    .filter((v, i, arr) => v !== correct && arr.indexOf(v) === i);
+  return shuffle([correct, ...shuffle(others).slice(0, 5)]);
+}
+
+function getYearOptions(country, all) {
+  const correct = country.independence;
+  const others = all
+    .filter(c => c.id !== country.id)
+    .map(c => c.independence)
+    .filter((v, i, arr) => v !== correct && arr.indexOf(v) === i);
+  const pool = shuffle(others).slice(0, 5);
+  return shuffle([String(correct), ...pool.map(String)]);
+}
+
+// ============================================================
+// ============================================================
+// ISO NUMERIC → ISO ALPHA2 mapping for African countries (TopoJSON uses numeric)
+// ============================================================
+const ISO_NUMERIC_TO_ALPHA2 = {
+  12: "DZ", 24: "AO", 204: "BJ", 72: "BW", 854: "BF", 108: "BI",
+  132: "CV", 120: "CM", 140: "CF", 148: "TD", 174: "KM", 178: "CG",
+  180: "CD", 384: "CI", 262: "DJ", 818: "EG", 226: "GQ", 232: "ER",
+  748: "SZ", 231: "ET", 266: "GA", 270: "GM", 288: "GH", 324: "GN",
+  624: "GW", 404: "KE", 426: "LS", 430: "LR", 434: "LY", 450: "MG",
+  454: "MW", 466: "ML", 478: "MR", 480: "MU", 504: "MA", 508: "MZ",
+  516: "NA", 562: "NE", 566: "NG", 646: "RW", 678: "ST", 686: "SN",
+  690: "SC", 694: "SL", 706: "SO", 710: "ZA", 728: "SS", 729: "SD",
+  834: "TZ", 768: "TG", 788: "TN", 800: "UG", 894: "ZM", 716: "ZW",
+  732: "EH"
+};
+
+// Cache for loaded world topojson
+let worldTopoCache = null;
+
+async function loadWorldTopo() {
+  if (worldTopoCache) return worldTopoCache;
+  const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+  worldTopoCache = await res.json();
+  return worldTopoCache;
+}
+
+// ============================================================
+// DAILY COUNTRY SELECTION
+// ============================================================
+function getDayIndex() {
+  const start = new Date('2025-01-01');
+  const now = new Date();
+  const diff = Math.floor((now - start) / (1000 * 60 * 60 * 24));
+  return diff % COUNTRIES.length;
+}
+
+function getDailyCountry() {
+  return COUNTRIES[getDayIndex()];
+}
+
+function getTodayKey() {
+  const d = new Date();
+  return `afrika_daily_${d.getFullYear()}_${d.getMonth()}_${d.getDate()}`;
+}
+
+// ============================================================
+// RENDER FUNCTIONS
+// ============================================================
+async function renderMap(country, container) {
+  container.innerHTML = `
+    <div class="map-container">
+      <div class="map-loading">Loading map...</div>
+    </div>
+  `;
+
+  try {
+    const world = await loadWorldTopo();
+    const countries = topojson.feature(world, world.objects.countries);
+
+    const width = 560;
+    const height = 560;
+
+    // Africa bounding box in lat/lon: roughly [-20, -40] to [55, 40]
+    const projection = d3.geoMercator()
+      .center([25, 2])
+      .scale(400)
+      .translate([width / 2, height / 2]);
+
+    const path = d3.geoPath().projection(projection);
+
+    // Find the highlighted country numeric id
+    const targetNumeric = Object.entries(ISO_NUMERIC_TO_ALPHA2)
+      .find(([num, alpha]) => alpha === country.id)?.[0];
+
+    // African numeric IDs set for filtering
+    const africaIds = new Set(Object.keys(ISO_NUMERIC_TO_ALPHA2).map(Number));
+
+    const svgEl = d3.create("svg")
+      .attr("viewBox", `0 0 ${width} ${height}`)
+      .attr("id", "africa-svg")
+      .style("width", "100%")
+      .style("height", "380px");
+
+    svgEl.selectAll("path")
+      .data(countries.features.filter(f => africaIds.has(+f.id)))
+      .join("path")
+      .attr("d", path)
+      .attr("id", d => `path-${ISO_NUMERIC_TO_ALPHA2[+d.id] || d.id}`)
+      .attr("class", d => +d.id === +targetNumeric ? "highlighted" : "")
+      .attr("title", d => ISO_NUMERIC_TO_ALPHA2[+d.id] || d.id);
+
+    const mapDiv = container.querySelector('.map-container') || container;
+    mapDiv.innerHTML = '';
+    mapDiv.appendChild(svgEl.node());
+
+    // Re-wrap if needed
+    container.innerHTML = `<div class="map-container"></div>`;
+    container.querySelector('.map-container').appendChild(svgEl.node());
+
+  } catch (e) {
+    container.innerHTML = `<div class="map-container"><div class="map-loading" style="color:var(--rust)">Map unavailable — check internet connection</div></div>`;
+    console.error('Map load error:', e);
+  }
+}
+
+async function renderLandmark(country, container) {
+  // Show loading state immediately
+  container.innerHTML = `
+    <div class="landmark-container">
+      <div class="landmark-loading">
+        <div class="landmark-spinner"></div>
+        <div>Loading image...</div>
+      </div>
+      <div class="landmark-caption">📍 ${country.landmark.name}</div>
+    </div>
+  `;
+
+  // Extract filename from URL and use Wikimedia REST API (supports CORS)
+  const imgUrl = country.landmark.img;
+  const filenameMatch = imgUrl.match(/\/([^/]+\.jpg)/i);
+
+  if (filenameMatch) {
+    const filename = decodeURIComponent(filenameMatch[1]);
+    const apiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(filename.replace(/_/g, ' ').replace('.jpg',''))}`;
+
+    // Try fetching via Wikimedia thumbnail API
+    const thumbUrl = `https://commons.wikimedia.org/w/index.php?title=Special:FilePath&file=${encodeURIComponent(filename)}&width=640`;
+
+    try {
+      const resp = await fetch(thumbUrl, { mode: 'cors' });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        container.innerHTML = `
+          <div class="landmark-container">
+            <img class="landmark-img" src="${objectUrl}" alt="${country.landmark.name}">
+            <div class="landmark-caption">📍 ${country.landmark.name}</div>
+          </div>
+        `;
+        return;
+      }
+    } catch(e) {}
+  }
+
+  // Fallback: show styled card with landmark name and emoji
+  const landmarkEmojis = {
+    'pyramid': '🏺', 'falls': '💧', 'mountain': '⛰️', 'volcano': '🌋',
+    'lake': '🏞️', 'park': '🌿', 'castle': '🏯', 'mosque': '🕌',
+    'church': '⛪', 'basilica': '⛪', 'ruins': '🏛️', 'delta': '🌊',
+    'forest': '🌳', 'desert': '🏜️', 'island': '🏝️', 'rock': '🪨',
+    'monument': '🗿', 'palace': '🏛️', 'gorge': '🏔️', 'pass': '🏔️',
+    'reserve': '🌿', 'archipelago': '🏝️', 'cave': '🦇', 'river': '🌊',
+    'cathedral': '⛪', 'massif': '⛰️', 'plateau': '🏔️', 'dunes': '🏜️',
+  };
+  
+  const nameLower = country.landmark.name.toLowerCase();
+  let emoji = '🌍';
+  for (const [key, val] of Object.entries(landmarkEmojis)) {
+    if (nameLower.includes(key)) { emoji = val; break; }
+  }
+
+  container.innerHTML = `
+    <div class="landmark-container landmark-fallback">
+      <div class="landmark-emoji-card">
+        <div class="landmark-big-emoji">${emoji}</div>
+        <div class="landmark-fallback-name">${country.landmark.name}</div>
+        <div class="landmark-fallback-sub">${country.name}</div>
+      </div>
+      <div class="landmark-caption">📍 ${country.landmark.name}</div>
+    </div>
+  `;
+}
+
+// ============================================================
+// GAME STATE
+// ============================================================
+let gameState = {
+  country: null,
+  currentRound: 0,
+  scores: [], // score per round
+  done: false
+};
+
+function initGame() {
+  const country = getDailyCountry();
+  
+  // Check if already played today
+  const saved = localStorage.getItem(getTodayKey());
+  if (saved) {
+    const data = JSON.parse(saved);
+    gameState = { ...data, country };
+    if (data.done) {
+      showEndScreen();
+      return;
+    }
+  } else {
+    gameState = {
+      country,
+      currentRound: 0,
+      scores: [],
+      done: false
+    };
+  }
+
+  renderCurrentRound();
+}
+
+function saveState() {
+  const { currentRound, scores, done } = gameState;
+  localStorage.setItem(getTodayKey(), JSON.stringify({ currentRound, scores, done }));
+}
+
+// ============================================================
+// ROUND RENDERING
+// ============================================================
+async function renderCurrentRound() {
+  const main = document.getElementById('main-content');
+  const { country, currentRound, scores } = gameState;
+  const round = ROUNDS[currentRound];
+
+  // Country banner (shown after round 0)
+  let bannerHTML = '';
+  if (currentRound > 0) {
+    bannerHTML = `
+      <div class="country-banner" style="display:block">
+        <div class="country-name">🌍 ${country.name}</div>
+        <div class="country-sub">Today's Country</div>
+      </div>
+    `;
+  }
+
+  // Progress bar
+  const progressHTML = ROUNDS.map((r, i) => `
+    <div class="progress-step ${i < currentRound ? 'done' : i === currentRound ? 'active' : ''}"></div>
+  `).join('') + `<span class="progress-label">${currentRound + 1}/10</span>`;
+
+  // Score
+  const totalScore = scores.reduce((a, b) => a + b, 0);
+  const maxSoFar = scores.length * 3;
+
+  // Round-specific visuals placeholder
+  let visualHTML = '';
+  if (round.id === 'flag') {
+    const options = round.getOptions(country, COUNTRIES);
+    visualHTML = renderFlagRound(country, options);
+    setTimeout(() => {
+      main.innerHTML = bannerHTML + `
+        <div class="progress-bar">${progressHTML}</div>
+        <div class="score-display">SCORE: ${totalScore} / ${maxSoFar}</div>
+        <div class="round-card">
+          <div class="round-header">
+            <span class="round-number">Round ${currentRound + 1} — ${round.emoji}</span>
+            <span class="round-title">${round.title}</span>
+            <span class="attempts-left" id="attempts-display">3 attempts left</span>
+          </div>
+          <div class="round-content">
+            <div class="round-question">${round.question(country)}</div>
+            ${visualHTML}
+            <div id="feedback"></div>
+            <div class="nav-btns">
+              <button class="back-btn" id="back-btn" onclick="prevRound()" style="${currentRound > 0 ? 'display:block' : 'display:none'}">← Back</button>
+              <button class="next-btn" id="next-btn" onclick="nextRound()">${currentRound < 9 ? 'Next Round →' : 'See Results →'}</button>
+            </div>
+          </div>
+        </div>
+      `;
+      setupFlagRound(country, round);
+
+      // Restore completed state if going back
+      const isCompleted = currentRound < scores.length;
+      if (isCompleted) {
+        const pts = scores[currentRound];
+        document.querySelectorAll('.flag-option-btn').forEach(btn => {
+          if (btn.dataset.label === country.name) {
+            btn.classList.add(pts > 0 ? 'correct' : 'revealed');
+          }
+          btn.disabled = true;
+        });
+        const feedback = document.getElementById('feedback');
+        if (pts > 0) {
+          feedback.innerHTML = `<div class="feedback correct-fb">✓ Correct — ${pts} point${pts !== 1 ? 's' : ''} scored</div>`;
+        } else {
+          feedback.innerHTML = `<div class="feedback reveal-fb">The answer was: ${country.name}</div>`;
+        }
+        document.getElementById('next-btn').style.display = 'block';
+        document.getElementById('attempts-display').textContent = `${pts}/3 pts`;
+      }
+    }, 10);
+    return;
+  }
+
+  main.innerHTML = bannerHTML + `
+    <div class="progress-bar">${progressHTML}</div>
+    <div class="score-display">SCORE: ${totalScore} / ${maxSoFar}</div>
+    <div class="round-card">
+      <div class="round-header">
+        <span class="round-number">Round ${currentRound + 1} — ${round.emoji}</span>
+        <span class="round-title">${round.title}</span>
+        <span class="attempts-left" id="attempts-display">3 attempts left</span>
+      </div>
+      <div class="round-content">
+        <div class="round-question">${round.question(country)}</div>
+        <div id="visual-area"></div>
+        <div class="options-grid" id="options-grid"></div>
+        <div id="feedback"></div>
+        <div class="nav-btns">
+          <button class="back-btn" id="back-btn" onclick="prevRound()" style="${currentRound > 0 ? 'display:block' : 'display:none'}">← Back</button>
+          <button class="next-btn" id="next-btn" onclick="nextRound()">${currentRound < 9 ? 'Next Round →' : 'See Results →'}</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Render visual (await for async renderMap)
+  const visualArea = document.getElementById('visual-area');
+  await round.render(country, visualArea);
+
+  // Generate options
+  const options = round.getOptions(country, COUNTRIES);
+  const correctAnswer = round.answer(country);
+  setupOptions(options, correctAnswer);
+
+  // If this round is already completed (going back), restore completed state
+  const isCompleted = currentRound < scores.length;
+  if (isCompleted) {
+    const pts = scores[currentRound];
+    // Highlight correct answer, disable all
+    document.querySelectorAll('.option-btn').forEach(btn => {
+      const btnText = btn.textContent.trim();
+      if (btnText === correctAnswer) {
+        btn.classList.add(pts > 0 ? 'correct' : 'revealed');
+      }
+      btn.disabled = true;
+    });
+    const feedback = document.getElementById('feedback');
+    if (pts > 0) {
+      feedback.innerHTML = `<div class="feedback correct-fb">✓ Correct — ${pts} point${pts !== 1 ? 's' : ''} scored</div>`;
+    } else {
+      feedback.innerHTML = `<div class="feedback reveal-fb">The answer was: ${correctAnswer}</div>`;
+    }
+    document.getElementById('next-btn').style.display = 'block';
+    document.getElementById('attempts-display').textContent = `${pts}/3 pts`;
+  }
+}
+
+let roundAttempts = 0;
+
+function setupOptions(options, correctAnswer) {
+  const grid = document.getElementById('options-grid');
+  roundAttempts = 0;
+
+  grid.innerHTML = options.map((opt, i) => `
+    <button class="option-btn" id="opt-${i}" onclick="handleGuess(${i}, '${opt.replace(/'/g, "\\'")}', '${correctAnswer.replace(/'/g, "\\'")}')">
+      ${opt}
+    </button>
+  `).join('');
+}
+
+function handleGuess(index, chosen, correct) {
+  const btn = document.getElementById(`opt-${index}`);
+  const feedback = document.getElementById('feedback');
+  const attemptsDisplay = document.getElementById('attempts-display');
+
+  if (chosen === correct) {
+    btn.classList.add('correct');
+    disableAllOptions();
+    const pts = 3 - roundAttempts;
+    gameState.scores.push(pts);
+    saveState();
+    feedback.innerHTML = `<div class="feedback correct-fb">✓ Correct! +${pts} point${pts !== 1 ? 's' : ''}</div>`;
+    document.getElementById('next-btn').style.display = 'block';
+  } else {
+    roundAttempts++;
+    btn.classList.add('wrong');
+    btn.disabled = true;
+
+    const left = 3 - roundAttempts;
+
+    if (left === 0) {
+      // Reveal answer
+      const allBtns = document.querySelectorAll('.option-btn');
+      allBtns.forEach(b => {
+        if (b.textContent.trim() === correct) {
+          b.classList.add('revealed');
+        }
+        b.disabled = true;
+      });
+      gameState.scores.push(0);
+      saveState();
+      feedback.innerHTML = `<div class="feedback reveal-fb">The answer was: ${correct}</div>`;
+      document.getElementById('next-btn').style.display = 'block';
+    } else {
+      attemptsDisplay.textContent = `${left} attempt${left !== 1 ? 's' : ''} left`;
+      feedback.innerHTML = `<div class="feedback wrong-fb">✗ Not quite, try again</div>`;
+    }
+  }
+}
+
+function disableAllOptions() {
+  document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
+}
+
+// Special flag round (shows flag images ONLY as options — no country name text)
+function renderFlagRound(country, options) {
+  return `<div class="options-grid flag-grid" id="options-grid"></div>`;
+}
+
+function setupFlagRound(country, round) {
+  const options = round.getOptions(country, COUNTRIES);
+  const grid = document.getElementById('options-grid');
+  roundAttempts = 0;
+
+  grid.innerHTML = options.map((opt, i) => `
+    <button class="flag-option-btn" id="opt-${i}" data-label="${opt.label.replace(/"/g, '&quot;')}" onclick="handleFlagGuess(${i}, '${opt.label.replace(/'/g, "\\'")}', '${country.name.replace(/'/g, "\\'")}')">
+      <span class="flag-emoji">${opt.flag}</span>
+    </button>
+  `).join('');
+}
+
+window.handleFlagGuess = function(index, chosen, correct) {
+  const btn = document.getElementById(`opt-${index}`);
+  const feedback = document.getElementById('feedback');
+  const attemptsDisplay = document.getElementById('attempts-display');
+
+  if (chosen === correct) {
+    btn.classList.add('correct');
+    document.querySelectorAll('.flag-option-btn').forEach(b => b.disabled = true);
+    const pts = 3 - roundAttempts;
+    gameState.scores.push(pts);
+    saveState();
+    feedback.innerHTML = `<div class="feedback correct-fb">✓ Correct! +${pts} point${pts !== 1 ? 's' : ''}</div>`;
+    document.getElementById('next-btn').style.display = 'block';
+  } else {
+    roundAttempts++;
+    btn.classList.add('wrong');
+    btn.disabled = true;
+    const left = 3 - roundAttempts;
+    if (left === 0) {
+      // Reveal correct flag by matching data-label
+      document.querySelectorAll('.flag-option-btn').forEach(b => {
+        if (b.dataset.label === correct) b.classList.add('revealed');
+        b.disabled = true;
+      });
+      gameState.scores.push(0);
+      saveState();
+      feedback.innerHTML = `<div class="feedback reveal-fb">The answer was: ${correct}</div>`;
+      document.getElementById('next-btn').style.display = 'block';
+    } else {
+      attemptsDisplay.textContent = `${left} attempt${left !== 1 ? 's' : ''} left`;
+      feedback.innerHTML = `<div class="feedback wrong-fb">✗ Not quite, try again</div>`;
+    }
+  }
+};
+
+function nextRound() {
+  gameState.currentRound++;
+  if (gameState.currentRound >= ROUNDS.length) {
+    gameState.done = true;
+    saveState();
+    showEndScreen();
+  } else {
+    renderCurrentRound();
+    window.scrollTo(0, 0);
+  }
+}
+
+function prevRound() {
+  if (gameState.currentRound > 0) {
+    gameState.currentRound--;
+    saveState();
+    renderCurrentRound();
+    window.scrollTo(0, 0);
+  }
+}
+window.nextRound = nextRound;
+window.prevRound = prevRound;
+window.handleGuess = handleGuess;
+
+// ============================================================
+// END SCREEN
+// ============================================================
+function showEndScreen() {
+  const main = document.getElementById('main-content');
+  const { country, scores } = gameState;
+  const total = scores.reduce((a, b) => a + b, 0);
+  const max = ROUNDS.length * 3;
+
+  const dotMap = { 3: 's3', 2: 's2', 1: 's1', 0: 's0' };
+  const emojiMap = { 3: '🟩', 2: '🟨', 1: '🟧', 0: '🟥' };
+
+  const dotsHTML = scores.map((s, i) => `
+    <div class="score-dot ${dotMap[s] || 's0'}" title="${ROUNDS[i].title}">${s}</div>
+  `).join('');
+
+  let scoreComment = total >= 25 ? "Outstanding!" : total >= 18 ? "Well done!" : total >= 12 ? "Good effort!" : "Keep learning!";
+
+  main.innerHTML = `
+    <div class="end-screen" style="display:block">
+      <div style="font-size:3rem;margin-bottom:0.5rem">🌍</div>
+      <div class="end-title">${scoreComment}</div>
+      <div class="end-country">Today's country: <strong>${country.name}</strong></div>
+      
+      <div class="end-score">${total}</div>
+      <div class="end-score-label">OUT OF ${max} POINTS</div>
+
+      <div class="score-grid">${dotsHTML}</div>
+
+      <button class="share-btn" onclick="shareResult()">Share Result</button>
+
+      <div class="comeback">Come back tomorrow for a new country!</div>
+    </div>
+  `;
+}
+
+function shareResult() {
+  const { country, scores } = gameState;
+  const total = scores.reduce((a, b) => a + b, 0);
+  const emojiMap = { 3: '🟩', 2: '🟨', 1: '🟧', 0: '🟥' };
+  const grid = scores.map(s => emojiMap[s] || '🟥').join('');
+  const d = new Date();
+  const dateStr = `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+
+  const text = `AfrikaDaily ${dateStr} — ${country.name}\n${total}/30\n${grid}\nPlay at: AfrikaDaily`;
+
+  if (navigator.share) {
+    navigator.share({ text });
+  } else {
+    navigator.clipboard.writeText(text).then(() => {
+      alert('Result copied to clipboard!');
+    });
+  }
+}
+window.shareResult = shareResult;
+
+// ============================================================
+// INIT
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  const d = new Date();
+  const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+  document.getElementById('date-badge').textContent = d.toLocaleDateString('en-GB', options);
+  initGame();
+});
+</script>
+</body>
+</html>
